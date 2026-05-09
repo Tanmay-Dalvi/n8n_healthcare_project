@@ -1,0 +1,2003 @@
+{
+  "name": "Healthcare Symptom Analyzer - AI-Powered Patient Triage System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "health-symptom-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f9544c20-d86d-4efa-a8a8-63e3f0e793c2",
+      "name": "WEBHOOK - Patient Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -272,
+        384
+      ],
+      "webhookId": "0af3805d-7cfb-4761-bf67-0da3ea595ffe"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "val-001",
+              "leftValue": "={{ $json.body?.patientName || $json.patientName }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "val-002",
+              "leftValue": "={{ $json.body?.symptoms || $json.symptoms }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "835878db-67fc-48fc-9414-1b3cd212fdf2",
+      "name": "IF - Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -48,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "std-001",
+              "name": "patientName",
+              "value": "={{ $json.body?.patientName || $json.patientName }}",
+              "type": "string"
+            },
+            {
+              "id": "std-002",
+              "name": "patientAge",
+              "value": "={{ $json.body?.patientAge ?? $json.patientAge }}",
+              "type": "number"
+            },
+            {
+              "id": "std-003",
+              "name": "patientGender",
+              "value": "={{ $json.body?.patientGender || $json.patientGender }}",
+              "type": "string"
+            },
+            {
+              "id": "std-004",
+              "name": "symptoms",
+              "value": "={{ $json.body?.symptoms || $json.symptoms }}",
+              "type": "string"
+            },
+            {
+              "id": "std-005",
+              "name": "symptomDuration",
+              "value": "={{ $json.body?.symptomDuration || $json.symptomDuration }}",
+              "type": "string"
+            },
+            {
+              "id": "std-006",
+              "name": "existingConditions",
+              "value": "={{ $json.body?.existingConditions || $json.existingConditions }}",
+              "type": "string"
+            },
+            {
+              "id": "std-007",
+              "name": "medications",
+              "value": "={{ $json.body?.medications || $json.medications }}",
+              "type": "string"
+            },
+            {
+              "id": "std-008",
+              "name": "patientId",
+              "value": "={{ \"PT-\" + Date.now() + \"-\" + Math.random().toString(36).substr(2, 9) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a014c10-75fd-45c2-81be-1dc80d6f7852",
+      "name": "SET - Standardize Patient Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        176,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "options": {
+          "responseCode": 400
+        },
+        "responseBody": "{\"error\": \"Missing required fields: patientName and symptoms are required\", \"status\": 400}"
+      },
+      "id": "35ac514a-9ad0-487d-964d-7bc845a9de8d",
+      "name": "RESPOND - Validation Error 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        176,
+        480
+      ],
+      "webhookId": "wh-healthcare-7f3a9b2c-4d5e-4f7a-8b9c-0d1e2f3a4b5c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of items) {\n  const data = item.json;\n  const symptomArray = typeof data.symptoms === 'string'\n    ? data.symptoms.split(',').map(s => s.trim().toLowerCase())\n    : (Array.isArray(data.symptoms) ? data.symptoms.map(s => s.toLowerCase().trim()) : [String(data.symptoms || '').toLowerCase().trim()]);\n  const keywordMap = {\n    'headache':'headache','migraine':'headache','fever':'fever','high temperature':'fever',\n    'high fever':'fever','nausea':'nausea','vomiting':'nausea','throwing up':'nausea',\n    'cough':'cough','dry cough':'cough','sore throat':'sore_throat','throat pain':'sore_throat',\n    'fatigue':'fatigue','tiredness':'fatigue','exhaustion':'fatigue','chest pain':'chest_pain',\n    'chest tightness':'chest_pain','shortness of breath':'shortness_of_breath',\n    'difficulty breathing':'shortness_of_breath','dizziness':'dizziness',\n    'lightheadedness':'dizziness','abdominal pain':'abdominal_pain','stomach pain':'abdominal_pain',\n    'diarrhea':'diarrhea','loose stools':'diarrhea','rash':'skin_rash','hives':'skin_rash',\n    'body ache':'body_ache','muscle pain':'body_ache','confusion':'confusion','sweating':'sweating'\n  };\n  const processedSymptoms = symptomArray.map(s => keywordMap[s] || s);\n  const emergencyKeywords = ['chest_pain','shortness_of_breath','confusion'];\n  const criticalKeywords = ['fever','severe'];\n  let urgencyScore = 0;\n  processedSymptoms.forEach(s => {\n    if (emergencyKeywords.includes(s)) urgencyScore += 3;\n    else if (criticalKeywords.includes(s)) urgencyScore += 2;\n    else urgencyScore += 1;\n  });\n  const age = Number(data.patientAge) || 30;\n  const ageMultiplier = age >= 65 ? 1.5 : age >= 50 ? 1.3 : age < 12 ? 1.2 : 1.0;\n  const finalScore = Math.round(urgencyScore * ageMultiplier);\n  let severityLevel = finalScore >= 9 ? 'emergency' : finalScore >= 6 ? 'critical' : finalScore >= 3 ? 'mild' : 'routine';\n\n  const promptText = 'You are a professional medical symptom analysis AI. Respond ONLY with a valid JSON object \u2014 no markdown, no code fences, no extra text. Use EXACTLY this structure: {\"possible_conditions\":[\"condition1\",\"condition2\"],\"risk_score\":7,\"urgency\":\"critical\",\"recommended_action\":\"action text\",\"health_tips\":\"tips text\",\"disclaimer\":\"This is not a substitute for professional medical advice.\"}\\n\\nPatient Name: ' + (data.patientName || 'Unknown') + '\\nAge: ' + (data.patientAge || 'N/A') + '\\nGender: ' + (data.patientGender || 'N/A') + '\\nSymptoms: ' + (data.symptoms || 'None reported') + '\\nDuration: ' + (data.symptomDuration || 'Unknown') + '\\nExisting Conditions: ' + (data.existingConditions || 'None') + '\\nCurrent Medications: ' + (data.medications || 'None');\n\n  const geminiRequestBody = {\n    contents: [{ role: 'user', parts: [{ text: promptText }] }],\n    generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }\n  };\n\n  results.push({ json: {\n    ...data,\n    processedSymptoms,\n    rawSymptomCount: symptomArray.length,\n    urgencyScore: finalScore,\n    severityLevel,\n    assessmentTimestamp: new Date().toISOString(),\n    aiAnalysisPending: true,\n    geminiRequestBody\n  }});\n}\nreturn results;"
+      },
+      "id": "2ec739e5-de8b-421c-a6dd-30c7755bd911",
+      "name": "CODE - Parse Symptoms & Urgency",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=PASTE_YOUR_GEMINI_API_KEY_HERE",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "options": {},
+        "jsonBody": "={{ $json.geminiRequestBody }}"
+      },
+      "id": "eab2efa7-7dca-4f3a-9b29-440a00ffe374",
+      "name": "HTTP REQUEST - AI Analysis (Google Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "val-003",
+              "leftValue": "={{ $json.candidates?.[0]?.content?.parts?.[0]?.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1c9b2eb2-e326-49b6-8bd3-b81a1ee842a4",
+      "name": "IF - AI Response Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        848,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of items) {\n  const patientData = $('CODE - Parse Symptoms & Urgency').item.json;\n  results.push({ json: {\n    ...patientData,\n    aiPossibleConditions: ['AI Service Unavailable - manual review required'],\n    aiUrgency: patientData.severityLevel || 'routine',\n    aiRecommendedAction: 'Consult a healthcare professional immediately',\n    aiRiskScore: patientData.urgencyScore || 5,\n    aiDisclaimer: 'AI analysis unavailable. Please consult a real doctor.',\n    aiParseSuccess: false\n  }});\n}\nreturn results;"
+      },
+      "id": "a67e4bf8-9f95-41b9-9bd8-f028c9162ff9",
+      "name": "CODE - Fallback Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "32087a86-74ac-44c8-86fb-d6be4ff0cd58",
+                    "leftValue": "={{ $json.finalSeverityLevel }}",
+                    "rightValue": "emergency",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Emergency"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "da3b9dea-437d-41e1-8929-83fa1e02b596",
+                    "leftValue": "={{ $json.finalSeverityLevel }}",
+                    "rightValue": "critical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Critical"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "42c454e9-6e96-4dad-bc28-b9f2bf0c9fc5",
+                    "leftValue": "={{ $json.finalSeverityLevel }}",
+                    "rightValue": "mild",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Mild"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "649f0857-d5c9-4b4d-a764-aed4331c60aa",
+                    "leftValue": "={{ $json.finalSeverityLevel }}",
+                    "rightValue": "routine",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Routine"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "465e7a34-dbf3-4e84-b5c1-fcfb5882a002",
+      "name": "SWITCH - Severity Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/d6e10e82-f0d2-40e8-bd24-813057e98cc5",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"alert_type\": \"emergency\",\n  \"patient_name\": \"{{ $json.patientName || 'Unknown' }}\",\n  \"patient_age\": {{ $json.patientAge || 0 }},\n  \"patient_gender\": \"{{ $json.patientGender || 'Unknown' }}\",\n  \"symptoms\": \"{{ $json.symptoms || 'None reported' }}\",\n  \"symptom_duration\": \"{{ $json.symptomDuration || 'Unknown' }}\",\n  \"severity\": \"{{ $json.finalSeverityLevel || 'unknown' }}\",\n  \"existing_conditions\": \"{{ $json.existingConditions || 'None' }}\",\n  \"current_medications\": \"{{ $json.medications || 'None' }}\",\n  \"urgency_level\": \"{{ $json.aiUrgency || 'Not assessed' }}\",\n  \"timestamp\": \"{{ new Date().toISOString() }}\"\n}",
+        "options": {}
+      },
+      "id": "a97a984e-61dd-4c99-8300-812df709f07d",
+      "name": "HTTP REQUEST - Emergency Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1744,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+19015544659",
+        "to": "+919356943929",
+        "message": "=\ud83d\udea8 EMERGENCY: {{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }} | Risk: {{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}/10 | {{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'Immediate attention' }} | ID: {{ $('Risk Score Calculator').item.json.patientId || 'N/A' }}",
+        "options": {}
+      },
+      "id": "462e2556-0acd-4069-87df-8aa371ce27bf",
+      "name": "TWILIO - Emergency SMS Alert",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        0
+      ],
+      "credentials": {
+        "twilioApi": {
+          "id": "GnPn45mAsCcKJB8e",
+          "name": "Twilio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1cbEDr3IIRKegsWMjMPJJJKPWDVO59A5v0B7fZojqwH8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Emergency_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_name": "={{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }}",
+            "patient_age": "={{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }}",
+            "patient_gender": "={{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}",
+            "symptoms": "={{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}",
+            "symptom_duration": "={{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}",
+            "severity": "={{ $('Risk Score Calculator').item.json.finalSeverityLevel || 'N/A' }}",
+            "existing_conditions": "={{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}",
+            "current_medications": "={{ $('Risk Score Calculator').item.json.medications || 'None' }}",
+            "risk_score": "={{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}",
+            "ai_urgency": "={{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}",
+            "ai_recommended_action": "={{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}",
+            "ai_possible_conditions": "={{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}",
+            "ai_disclaimer": "={{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+            "alert_timestamp": "={{ $('Risk Score Calculator').item.json.assessmentTimestamp || new Date().toISOString() }}",
+            "alert_channel": "Emergency"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "patient_name",
+              "displayName": "patient_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_age",
+              "displayName": "patient_age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_gender",
+              "displayName": "patient_gender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptoms",
+              "displayName": "symptoms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptom_duration",
+              "displayName": "symptom_duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "existing_conditions",
+              "displayName": "existing_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "current_medications",
+              "displayName": "current_medications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "risk_score",
+              "displayName": "risk_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_urgency",
+              "displayName": "ai_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_recommended_action",
+              "displayName": "ai_recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_possible_conditions",
+              "displayName": "ai_possible_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_disclaimer",
+              "displayName": "ai_disclaimer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_timestamp",
+              "displayName": "alert_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_channel",
+              "displayName": "alert_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6ac4f136-e21e-472c-a253-b18f32b20347",
+      "name": "GOOGLESHEETS - Emergency Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2416,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YEjSR7UHVIQ0F1qO",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Risk Score Calculator').item.json;\nreturn items.map(item => ({ json: {\n  ...p,\n  branchSummary: {\n    branch: 'EMERGENCY',\n    color: '\ud83d\udd34',\n    message: 'Emergency alert dispatched - Hospital notified, SMS sent, Email sent',\n    patientName: p.patientName,\n    patientId: p.patientId,\n    patientAge: p.patientAge,\n    patientGender: p.patientGender,\n    finalSeverityLevel: p.finalSeverityLevel,\n    combinedRiskScore: p.combinedRiskScore,\n    aiPossibleConditions: p.aiPossibleConditions,\n    aiRecommendedAction: p.aiRecommendedAction,\n    aiDisclaimer: p.aiDisclaimer,\n    symptomDuration: p.symptomDuration,\n    processedSymptoms: p.processedSymptoms,\n    symptoms: p.symptoms,\n    followUpDate: p.followUpDate || null,\n    actionsTaken: ['Hospital HTTP Alert','Emergency Email','SMS Alert','Google Sheets Log']\n  },\n  notificationSent: true,\n  status: 'EMERGENCY_ALERTED'\n} }));"
+      },
+      "id": "df8264af-3a76-41f8-b9a7-5764fbd70aee",
+      "name": "CODE - Emergency Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/d6e10e82-f0d2-40e8-bd24-813057e98cc5",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"appointment_type\": \"SPECIALIST\",\n  \"patient_name\": \"{{ $json.patientName || 'Unknown' }}\",\n  \"patient_age\": {{ $json.patientAge || 0 }},\n  \"symptoms\": \"{{ $json.processedSymptoms ? $json.processedSymptoms.join(', ') : ($json.symptoms || 'N/A') }}\",\n  \"ai_diagnosis\": \"{{ $json.aiPossibleConditions ? $json.aiPossibleConditions.join(', ') : 'N/A' }}\",\n  \"urgency\": \"{{ $json.finalSeverityLevel === 'emergency' ? 'EMERGENCY' : $json.finalSeverityLevel === 'critical' ? 'URGENT' : $json.finalSeverityLevel === 'mild' ? 'MODERATE' : 'ROUTINE' }}\",\n  \"requested_date\": \"{{ $json.finalSeverityLevel === 'emergency' || $json.finalSeverityLevel === 'critical' ? 'TODAY' : 'Within 1 week' }}\",\n  \"risk_score\": {{ $json.combinedRiskScore || 0 }},\n  \"patient_id\": \"{{ $json.patientId || 'N/A' }}\",\n  \"existing_conditions\": \"{{ $json.existingConditions || 'None' }}\",\n  \"current_medications\": \"{{ $json.medications || 'None' }}\",\n  \"timestamp\": \"{{ new Date().toISOString() }}\"\n}",
+        "options": {}
+      },
+      "id": "0d2b495c-55ae-47bd-98fc-1dac7c5cb530",
+      "name": "HTTP REQUEST - Book Specialist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1744,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+19015544659",
+        "to": "+919356943929",
+        "message": "=\ud83d\udea8 CRITICAL: {{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }} | Risk: {{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}/10 | {{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'Immediate attention' }} | ID: {{ $('Risk Score Calculator').item.json.patientId || 'N/A' }}",
+        "options": {}
+      },
+      "id": "f6ca3f6a-a26e-4597-9ccc-271147c43179",
+      "name": "TWILIO - Critical SMS Alert",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        192
+      ],
+      "credentials": {
+        "twilioApi": {
+          "id": "GnPn45mAsCcKJB8e",
+          "name": "Twilio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1cbEDr3IIRKegsWMjMPJJJKPWDVO59A5v0B7fZojqwH8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Critical_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_name": "={{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }}",
+            "patient_age": "={{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }}",
+            "patient_gender": "={{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}",
+            "symptoms": "={{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}",
+            "symptom_duration": "={{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}",
+            "severity": "={{ $('Risk Score Calculator').item.json.finalSeverityLevel || 'N/A' }}",
+            "existing_conditions": "={{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}",
+            "current_medications": "={{ $('Risk Score Calculator').item.json.medications || 'None' }}",
+            "risk_score": "={{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}",
+            "ai_urgency": "={{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}",
+            "ai_recommended_action": "={{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}",
+            "ai_possible_conditions": "={{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}",
+            "ai_disclaimer": "={{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+            "alert_timestamp": "={{ $('Risk Score Calculator').item.json.assessmentTimestamp || new Date().toISOString() }}",
+            "alert_channel": "Critical"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "patient_name",
+              "displayName": "patient_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_age",
+              "displayName": "patient_age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_gender",
+              "displayName": "patient_gender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptoms",
+              "displayName": "symptoms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptom_duration",
+              "displayName": "symptom_duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "existing_conditions",
+              "displayName": "existing_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "current_medications",
+              "displayName": "current_medications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "risk_score",
+              "displayName": "risk_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_urgency",
+              "displayName": "ai_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_recommended_action",
+              "displayName": "ai_recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_possible_conditions",
+              "displayName": "ai_possible_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_disclaimer",
+              "displayName": "ai_disclaimer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_timestamp",
+              "displayName": "alert_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_channel",
+              "displayName": "alert_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "205dd747-5610-4117-aeed-9b7c72e2871a",
+      "name": "GOOGLESHEETS - Critical Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2416,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YEjSR7UHVIQ0F1qO",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Risk Score Calculator').item.json;\nreturn items.map(item => ({ json: {\n  ...p,\n  branchSummary: {\n    branch: 'CRITICAL',\n    color: '\ud83d\udfe0',\n    message: 'Critical alert dispatched - Specialist booked, SMS sent, Email sent',\n    patientName: p.patientName,\n    patientId: p.patientId,\n    patientAge: p.patientAge,\n    patientGender: p.patientGender,\n    finalSeverityLevel: p.finalSeverityLevel,\n    combinedRiskScore: p.combinedRiskScore,\n    aiPossibleConditions: p.aiPossibleConditions,\n    aiRecommendedAction: p.aiRecommendedAction,\n    aiDisclaimer: p.aiDisclaimer,\n    symptomDuration: p.symptomDuration,\n    processedSymptoms: p.processedSymptoms,\n    symptoms: p.symptoms,\n    followUpDate: p.followUpDate || null,\n    actionsTaken: ['Specialist Booking API','Critical Email','SMS Alert','Google Sheets Log']\n  },\n  notificationSent: true,\n  status: 'CRITICAL_ALERTED'\n} }));"
+      },
+      "id": "1c7d533d-7429-4689-a031-7296fd48feb9",
+      "name": "CODE - Critical Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tips = { headache: 'Stay hydrated, rest in a dark room, limit screen time, consider OTC pain relief', fever: 'Stay hydrated, rest, monitor temperature every 4 hours, use lukewarm sponge bath', cough: 'Drink warm fluids, use honey, avoid cold air, try steam inhalation', nausea: 'Eat small bland meals, avoid greasy foods, stay hydrated, try ginger tea', fatigue: 'Ensure 7-8 hours sleep, light exercise, balanced diet, limit caffeine', sore_throat: 'Gargle warm salt water, drink warm liquids, use throat lozenges', chest_pain: 'Seek immediate medical attention if persistent, avoid exertion', shortness_of_breath: 'Sit upright, practice slow breathing, seek help if worsening', dizziness: 'Sit or lie down immediately, stay hydrated, avoid sudden movements', abdominal_pain: 'Apply warm compress, avoid heavy meals, stay hydrated', diarrhea: 'Stay hydrated with electrolytes, eat BRAT diet', skin_rash: 'Keep area clean and dry, avoid scratching, use mild moisturizer', body_ache: 'Rest, warm bath, gentle stretching, stay hydrated', confusion: 'Seek immediate medical attention, stay in safe environment', sweating: 'Stay cool, hydrate well, monitor for fever symptoms' };\nreturn items.map(item => { const symptomTips = (item.json.processedSymptoms || []).map(s => tips[s] || 'For ' + s + ': Please consult a healthcare professional for personalized advice').join(' | '); return { json: { ...item.json, healthTips: symptomTips, tipsGenerated: true } }; });"
+      },
+      "id": "5d9f368b-a35f-46ea-9375-9664e14a372c",
+      "name": "CODE - Health Tips Generator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1cbEDr3IIRKegsWMjMPJJJKPWDVO59A5v0B7fZojqwH8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Mild_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_age": "={{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }}",
+            "patient_gender": "={{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}",
+            "symptoms": "={{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}",
+            "symptom_duration": "={{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}",
+            "severity": "={{ $('Risk Score Calculator').item.json.finalSeverityLevel || 'N/A' }}",
+            "existing_conditions": "={{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}",
+            "patient_name": "={{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }}",
+            "current_medications": "={{ $('Risk Score Calculator').item.json.medications || 'None' }}",
+            "risk_score": "={{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}",
+            "ai_urgency": "={{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}",
+            "ai_recommended_action": "={{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}",
+            "ai_possible_conditions": "={{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}",
+            "ai_disclaimer": "={{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+            "alert_timestamp": "={{ $('Risk Score Calculator').item.json.assessmentTimestamp || new Date().toISOString() }}",
+            "alert_channel": "Mild"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "patient_name",
+              "displayName": "patient_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_age",
+              "displayName": "patient_age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_gender",
+              "displayName": "patient_gender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptoms",
+              "displayName": "symptoms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptom_duration",
+              "displayName": "symptom_duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "existing_conditions",
+              "displayName": "existing_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "current_medications",
+              "displayName": "current_medications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "risk_score",
+              "displayName": "risk_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_urgency",
+              "displayName": "ai_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_recommended_action",
+              "displayName": "ai_recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_possible_conditions",
+              "displayName": "ai_possible_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_disclaimer",
+              "displayName": "ai_disclaimer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_timestamp",
+              "displayName": "alert_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_channel",
+              "displayName": "alert_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7a2bf68d-6577-4bf9-80e6-4e50b94c1fd7",
+      "name": "GOOGLESHEETS - Mild Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2416,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YEjSR7UHVIQ0F1qO",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Risk Score Calculator').item.json;\nreturn items.map(item => ({ json: {\n  ...p,\n  branchSummary: {\n    branch: 'MILD',\n    color: '\ud83d\udfe1',\n    message: 'Mild case handled - Health tips generated, email sent, case logged',\n    patientName: p.patientName,\n    patientId: p.patientId,\n    patientAge: p.patientAge,\n    patientGender: p.patientGender,\n    finalSeverityLevel: p.finalSeverityLevel,\n    combinedRiskScore: p.combinedRiskScore,\n    aiPossibleConditions: p.aiPossibleConditions,\n    aiRecommendedAction: p.aiRecommendedAction,\n    aiDisclaimer: p.aiDisclaimer,\n    symptomDuration: p.symptomDuration,\n    processedSymptoms: p.processedSymptoms,\n    symptoms: p.symptoms,\n    followUpDate: p.followUpDate || null,\n    actionsTaken: ['Health Tips Generated','Email Report Sent','Google Sheets Log']\n  },\n  notificationSent: true,\n  status: 'MILD_REPORTED'\n} }));"
+      },
+      "id": "0dc1eacb-c010-44ac-9994-dcc9ba7cd7eb",
+      "name": "CODE - Mild Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1cbEDr3IIRKegsWMjMPJJJKPWDVO59A5v0B7fZojqwH8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Routine_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_name": "={{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }}",
+            "patient_age": "={{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }}",
+            "patient_gender": "={{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}",
+            "symptoms": "={{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}",
+            "symptom_duration": "={{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}",
+            "severity": "={{ $('Risk Score Calculator').item.json.finalSeverityLevel || 'N/A' }}",
+            "existing_conditions": "={{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}",
+            "current_medications": "={{ $('Risk Score Calculator').item.json.medications || 'None' }}",
+            "risk_score": "={{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}",
+            "ai_urgency": "={{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}",
+            "ai_recommended_action": "={{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}",
+            "ai_possible_conditions": "={{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}",
+            "ai_disclaimer": "={{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+            "alert_timestamp": "={{ $('Risk Score Calculator').item.json.assessmentTimestamp || new Date().toISOString() }}",
+            "alert_channel": "Routine"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "patient_name",
+              "displayName": "patient_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_age",
+              "displayName": "patient_age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_gender",
+              "displayName": "patient_gender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptoms",
+              "displayName": "symptoms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "symptom_duration",
+              "displayName": "symptom_duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "existing_conditions",
+              "displayName": "existing_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "current_medications",
+              "displayName": "current_medications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "risk_score",
+              "displayName": "risk_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_urgency",
+              "displayName": "ai_urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_recommended_action",
+              "displayName": "ai_recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_possible_conditions",
+              "displayName": "ai_possible_conditions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ai_disclaimer",
+              "displayName": "ai_disclaimer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_timestamp",
+              "displayName": "alert_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_channel",
+              "displayName": "alert_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0fd45b5d-ee03-47d3-923f-d7f42fff81e2",
+      "name": "GOOGLESHEETS - Routine Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1744,
+        576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YEjSR7UHVIQ0F1qO",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of items) {\n  const followUpDate = new Date();\n  followUpDate.setDate(followUpDate.getDate() + 3);\n  results.push({ json: { ...item.json, followUpDate: followUpDate.toISOString().split('T')[0], followUpStatus: 'pending', followUpScheduled: true } });\n}\nreturn results;"
+      },
+      "id": "a355ba8d-f872-48ba-a3cb-ecaff87ff8e1",
+      "name": "CODE - Follow-up Schedule",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1cbEDr3IIRKegsWMjMPJJJKPWDVO59A5v0B7fZojqwH8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Follow_Up_Schedule",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Patient ID": "={{ $json.patientId || '' }}",
+            "Patient Name": "={{ $json.patientName || '' }}",
+            "Follow-up Date": "={{ $json.followUpDate || '' }}",
+            "Status": "={{ $json.followUpStatus || 'pending' }}",
+            "Severity": "={{ $json.finalSeverityLevel || '' }}",
+            "Risk Score": "={{ $json.combinedRiskScore || '' }}",
+            "Scheduled At": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Patient ID",
+              "displayName": "Patient ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Patient Name",
+              "displayName": "Patient Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Follow-up Date",
+              "displayName": "Follow-up Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Severity",
+              "displayName": "Severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Risk Score",
+              "displayName": "Risk Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Scheduled At",
+              "displayName": "Scheduled At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e4f22d93-d66e-4307-97c7-d306d8dc0726",
+      "name": "GOOGLESHEETS - Follow-up Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2416,
+        576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YEjSR7UHVIQ0F1qO",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Risk Score Calculator').item.json;\nreturn items.map(item => ({ json: {\n  ...p,\n  branchSummary: {\n    branch: 'ROUTINE',\n    color: '\ud83d\udfe2',\n    message: 'Routine case handled - Logged, Email sent, Follow-up scheduled',\n    patientName: p.patientName,\n    patientId: p.patientId,\n    patientAge: p.patientAge,\n    patientGender: p.patientGender,\n    finalSeverityLevel: p.finalSeverityLevel,\n    combinedRiskScore: p.combinedRiskScore,\n    aiPossibleConditions: p.aiPossibleConditions,\n    aiRecommendedAction: p.aiRecommendedAction,\n    aiDisclaimer: p.aiDisclaimer,\n    symptomDuration: p.symptomDuration,\n    processedSymptoms: p.processedSymptoms,\n    symptoms: p.symptoms,\n    followUpDate: p.followUpDate || null,\n    actionsTaken: ['Google Sheets Log','Routine Email','Follow-up Scheduled']\n  },\n  notificationSent: true,\n  status: 'ROUTINE_HANDLED'\n} }));"
+      },
+      "id": "712820e1-6f67-4f82-b33d-bc0e6042decc",
+      "name": "CODE - Routine Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        576
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30291f91-9e58-42f4-869c-6ccbe13a8c1a",
+      "name": "MERGE - Combine All Branches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2864,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const allItems = $input.all();\nconst allData = allItems.map(it => it.json);\nconst branchSummaries = allData.filter(d => d.branchSummary).map(d => d.branchSummary);\nconst p = branchSummaries.find(s => s.patientName) || allData.find(d => d.patientName) || {};\nconst branchesCompleted = branchSummaries.map(s => s.branch || 'unknown');\nreturn [{\n  json: {\n    status: 'success',\n    message: 'Health analysis complete - All notifications dispatched',\n    patientName: p.patientName || 'Unknown',\n    patientId: p.patientId || 'N/A',\n    patientAge: p.patientAge || 'N/A',\n    patientGender: p.patientGender || 'N/A',\n    finalSeverityLevel: p.finalSeverityLevel || 'N/A',\n    combinedRiskScore: p.combinedRiskScore || 'N/A',\n    aiPossibleConditions: p.aiPossibleConditions || [],\n    aiRecommendedAction: p.aiRecommendedAction || 'N/A',\n    aiDisclaimer: p.aiDisclaimer || 'N/A',\n    symptomDuration: p.symptomDuration || 'N/A',\n    symptoms: p.processedSymptoms || p.symptoms || [],\n    notificationsSent: true,\n    branchesCompleted: branchesCompleted,\n    actionsSummary: branchSummaries.map(s => s.message || '').filter(Boolean),\n    totalBranchesProcessed: branchSummaries.length,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "7de20af3-5221-45ef-af37-6ec66f2d1e0b",
+      "name": "CODE - Final Summary Compilation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3088,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "options": {}
+      },
+      "id": "be489df4-3827-4266-a921-08e96f28494f",
+      "name": "RESPOND - Final Webhook Response 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3312,
+        192
+      ],
+      "webhookId": "wh-healthcare-7f3a9b2c-4d5e-4f7a-8b9c-0d1e2f3a4b5c"
+    },
+    {
+      "parameters": {
+        "sendTo": "tanmaydalvi1223@gmail.com",
+        "subject": "=\ud83d\udea8 EMERGENCY ALERT: {{ $json.patientName || 'Unknown Patient' }} - Immediate Attention Required",
+        "emailType": "text",
+        "message": "=EMERGENCY MEDICAL ALERT\n\nPatient: {{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }} | Age: {{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }} | Gender: {{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}\nSymptoms: {{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}\nDuration: {{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}\nExisting Conditions: {{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}\nMedications: {{ $('Risk Score Calculator').item.json.medications || 'None' }}\n\nRisk Score: {{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}/10\nPossible Conditions: {{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}\nUrgency: {{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}\nRecommended Action: {{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}\n\nPatient ID: {{ $('Risk Score Calculator').item.json.patientId || 'N/A' }}\nAssessment Time: {{ $('Risk Score Calculator').item.json.assessmentTimestamp || 'N/A' }}\n\nDisclaimer: {{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1968,
+        0
+      ],
+      "id": "15ce7c69-0ec0-4418-aa47-4dfaf93e69e9",
+      "name": "Send a message",
+      "webhookId": "ee1fc9d2-4b26-47aa-aff3-d0de2260018b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DTKgSmrZNwmNJjXW",
+          "name": "Gmail Healthcare"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "tanmaydalvi1223@gmail.com",
+        "subject": "=\ud83d\udd34 CRITICAL ALERT: {{ $json.patientName || 'Unknown Patient' }} - Specialist Consultation Required",
+        "emailType": "text",
+        "message": "=CRITICAL MEDICAL ALERT\n\nPatient: {{ $('Risk Score Calculator').item.json.patientName || 'Unknown' }} | Age: {{ $('Risk Score Calculator').item.json.patientAge || 'N/A' }} | Gender: {{ $('Risk Score Calculator').item.json.patientGender || 'N/A' }}\nSymptoms: {{ $('Risk Score Calculator').item.json.processedSymptoms ? $('Risk Score Calculator').item.json.processedSymptoms.join(', ') : $('Risk Score Calculator').item.json.symptoms || 'N/A' }}\nDuration: {{ $('Risk Score Calculator').item.json.symptomDuration || 'Unknown' }}\nExisting Conditions: {{ $('Risk Score Calculator').item.json.existingConditions || 'None' }}\nMedications: {{ $('Risk Score Calculator').item.json.medications || 'None' }}\n\nRisk Score: {{ $('Risk Score Calculator').item.json.combinedRiskScore || 'N/A' }}/10\nPossible Conditions: {{ $('Risk Score Calculator').item.json.aiPossibleConditions ? $('Risk Score Calculator').item.json.aiPossibleConditions.join(', ') : 'N/A' }}\nUrgency: {{ $('Risk Score Calculator').item.json.aiUrgency || 'N/A' }}\nRecommended Action: {{ $('Risk Score Calculator').item.json.aiRecommendedAction || 'N/A' }}\n\nPatient ID: {{ $('Risk Score Calculator').item.json.patientId || 'N/A' }}\nAssessment Time: {{ $('Risk Score Calculator').item.json.assessmentTimestamp || 'N/A' }}\n\nDisclaimer: {{ $('Risk Score Calculator').item.json.aiDisclaimer || 'N/A' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1968,
+        192
+      ],
+      "id": "2223c8b9-1d5d-483a-9b24-b03b36bcd8df",
+      "name": "Send a message1",
+      "webhookId": "4356c413-675b-4247-afd0-0e0b50636819",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DTKgSmrZNwmNJjXW",
+          "name": "Gmail Healthcare"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "tanmaydalvi1223@gmail.com",
+        "subject": "=\ud83d\udccb Health Report: {{ $json.patientName || 'Patient' }} - Symptom Analysis Complete",
+        "emailType": "text",
+        "message": "=YOUR HEALTH REPORT  Dear {{ $json.patientName || 'Patient' }},  Thank you for submitting your symptoms. Here is your analysis:  SYMPTOMS ANALYZED: {{ $json.processedSymptoms ? $json.processedSymptoms.join(', ') : $json.symptoms || 'N/A' }}  Duration: {{ $json.symptomDuration || 'N/A' }}  AI ASSESSMENT: Risk Score: {{ $json.combinedRiskScore || 'N/A' }}/10 Severity Level: {{ $json.finalSeverityLevel || 'N/A' }} Possible Conditions: {{ $json.aiPossibleConditions ? $json.aiPossibleConditions.join(', ') : 'N/A' }}  RECOMMENDED ACTION: {{ $json.aiRecommendedAction || 'Consult a healthcare professional' }}  HEALTH TIPS: {{ $json.healthTips || 'General health tips not available' }}  Patient ID: {{ $json.patientId || 'N/A' }}  IMPORTANT: This is NOT a substitute for professional medical advice. {{ $json.aiDisclaimer || '' }}  Take care, Healthcare Automation System",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2192,
+        384
+      ],
+      "id": "a02015d3-7b36-4702-a3fd-19bb3bd75ab3",
+      "name": "Send a message2",
+      "webhookId": "d3bd46e5-45f5-460e-965f-8b6f374b2f96",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DTKgSmrZNwmNJjXW",
+          "name": "Gmail Healthcare"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "tanmaydalvi1223@gmail.com",
+        "subject": "=\ud83d\udca1 Routine Check Complete: {{ $json.patientName || 'Patient' }} - Here is Your Summary",
+        "emailType": "text",
+        "message": "=ROUTINE HEALTH CHECK COMPLETE  Dear {{ $json.patientName || 'Patient' }},  Your symptom analysis has been completed and indicates ROUTINE care level.  YOUR ANALYSIS: Symptoms: {{ $json.processedSymptoms ? $json.processedSymptoms.join(', ') : $json.symptoms || 'N/A' }} Risk Score: {{ $json.combinedRiskScore || 'N/A' }}/10 AI Assessment: {{ $json.aiRecommendedAction || 'Routine care recommended' }}  NEXT STEPS: {{ $json.aiRecommendedAction || 'Continue monitoring your symptoms. If symptoms worsen, please seek medical attention.' }}  A follow-up check has been scheduled for 3 days from today.  Patient ID: {{ $json.patientId || 'N/A' }}  Take care, Healthcare Automation System  Disclaimer: {{ $json.aiDisclaimer || 'This is not medical advice.' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1968,
+        576
+      ],
+      "id": "bf9c0434-a7d5-4e4a-85b0-dbbd6042b75d",
+      "name": "Send a message3",
+      "webhookId": "07dc938e-e0f3-48ed-a5c9-61fac2663552",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DTKgSmrZNwmNJjXW",
+          "name": "Gmail Healthcare"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of items) {\n  const algoScore = item.json.urgencyScore || 5;\n  const aiScore = item.json.aiRiskScore || 5;\n  const combinedScore = Math.max(algoScore, aiScore);\n  const severityMap = { 'emergency': 4, 'critical': 3, 'mild': 2, 'routine': 1 };\n  const algoLevel = severityMap[item.json.severityLevel] || 1;\n  let aiLevel = 1;\n  if (combinedScore >= 8) aiLevel = 4;\n  else if (combinedScore >= 6) aiLevel = 3;\n  else if (combinedScore >= 3) aiLevel = 2;\n  const finalLevel = algoLevel >= aiLevel ? item.json.severityLevel : (aiLevel === 4 ? 'emergency' : aiLevel === 3 ? 'critical' : aiLevel === 2 ? 'mild' : 'routine');\n  results.push({ json: { ...item.json, combinedRiskScore: combinedScore, finalSeverityLevel: finalLevel, analysisComplete: true } });\n}\nreturn results;"
+      },
+      "id": "068d1539-c6fa-4829-b515-58d542bd9672",
+      "name": "Risk Score Calculator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of items) {\n  // Restore patient data lost by HTTP node replacing item.json\n  const patientData = $('CODE - Parse Symptoms & Urgency').item.json;\n  const rawResponse = item.json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n  let parsedAnalysis;\n  try {\n    const cleanJson = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();\n    parsedAnalysis = JSON.parse(cleanJson);\n  } catch (e) {\n    parsedAnalysis = {\n      possible_conditions: ['Unable to parse AI response'],\n      urgency: patientData.severityLevel || 'routine',\n      recommended_action: 'Consult a healthcare professional',\n      risk_score: patientData.urgencyScore || 5,\n      disclaimer: 'This is not a substitute for professional medical advice.'\n    };\n  }\n  results.push({ json: {\n    ...patientData,\n    aiAnalysis: parsedAnalysis,\n    aiPossibleConditions: parsedAnalysis.possible_conditions || [],\n    aiUrgency: parsedAnalysis.urgency || 'routine',\n    aiRecommendedAction: parsedAnalysis.recommended_action || 'Consult a healthcare professional',\n    aiRiskScore: parseInt(parsedAnalysis.risk_score) || 5,\n    aiDisclaimer: parsedAnalysis.disclaimer || 'This is not a substitute for professional medical advice.',\n    aiParseSuccess: true\n  }});\n}\nreturn results;"
+      },
+      "id": "9ab4125f-7953-4506-93e8-654df5f8e147",
+      "name": "CODE - Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        192
+      ]
+    }
+  ],
+  "pinData": {
+    "WEBHOOK - Patient Input": [
+      {
+        "json": {
+          "patientName": "John Doe",
+          "patientAge": 45,
+          "patientGender": "male",
+          "symptoms": "chest pain, shortness of breath, dizziness",
+          "symptomDuration": "1 hour",
+          "existingConditions": "hypertension",
+          "medications": "aspirin"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "WEBHOOK - Patient Input": {
+      "main": [
+        [
+          {
+            "node": "IF - Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Validate Input": {
+      "main": [
+        [
+          {
+            "node": "SET - Standardize Patient Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "RESPOND - Validation Error 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SET - Standardize Patient Data": {
+      "main": [
+        [
+          {
+            "node": "CODE - Parse Symptoms & Urgency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Parse Symptoms & Urgency": {
+      "main": [
+        [
+          {
+            "node": "HTTP REQUEST - AI Analysis (Google Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - AI Response Valid?": {
+      "main": [
+        [
+          {
+            "node": "CODE - Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CODE - Fallback Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Fallback Response": {
+      "main": [
+        [
+          {
+            "node": "Risk Score Calculator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SWITCH - Severity Router": {
+      "main": [
+        [
+          {
+            "node": "HTTP REQUEST - Emergency Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP REQUEST - Book Specialist",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CODE - Health Tips Generator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GOOGLESHEETS - Routine Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP REQUEST - Emergency Alert": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TWILIO - Emergency SMS Alert": {
+      "main": [
+        [
+          {
+            "node": "GOOGLESHEETS - Emergency Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GOOGLESHEETS - Emergency Log": {
+      "main": [
+        [
+          {
+            "node": "CODE - Emergency Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Emergency Summary": {
+      "main": [
+        [
+          {
+            "node": "MERGE - Combine All Branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP REQUEST - Book Specialist": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TWILIO - Critical SMS Alert": {
+      "main": [
+        [
+          {
+            "node": "GOOGLESHEETS - Critical Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GOOGLESHEETS - Critical Log": {
+      "main": [
+        [
+          {
+            "node": "CODE - Critical Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Critical Summary": {
+      "main": [
+        [
+          {
+            "node": "MERGE - Combine All Branches",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "CODE - Health Tips Generator": {
+      "main": [
+        [
+          {
+            "node": "Send a message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GOOGLESHEETS - Mild Log": {
+      "main": [
+        [
+          {
+            "node": "CODE - Mild Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Mild Summary": {
+      "main": [
+        [
+          {
+            "node": "MERGE - Combine All Branches",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "GOOGLESHEETS - Routine Log": {
+      "main": [
+        [
+          {
+            "node": "Send a message3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Follow-up Schedule": {
+      "main": [
+        [
+          {
+            "node": "GOOGLESHEETS - Follow-up Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GOOGLESHEETS - Follow-up Log": {
+      "main": [
+        [
+          {
+            "node": "CODE - Routine Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Routine Summary": {
+      "main": [
+        [
+          {
+            "node": "MERGE - Combine All Branches",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "MERGE - Combine All Branches": {
+      "main": [
+        [
+          {
+            "node": "CODE - Final Summary Compilation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Final Summary Compilation": {
+      "main": [
+        [
+          {
+            "node": "RESPOND - Final Webhook Response 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "TWILIO - Emergency SMS Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "TWILIO - Critical SMS Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message2": {
+      "main": [
+        [
+          {
+            "node": "GOOGLESHEETS - Mild Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message3": {
+      "main": [
+        [
+          {
+            "node": "CODE - Follow-up Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Risk Score Calculator": {
+      "main": [
+        [
+          {
+            "node": "SWITCH - Severity Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CODE - Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Risk Score Calculator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP REQUEST - AI Analysis (Google Gemini)": {
+      "main": [
+        [
+          {
+            "node": "IF - AI Response Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c75fae0e-7cb4-42be-824a-54acebfce57e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "10fd844a92634ffaf02ba2621cc1f0fde20f70b0cbc6de7b8e5fff398af956cf"
+  },
+  "id": "OaCV9aiEGJIwXWkL",
+  "tags": []
+}

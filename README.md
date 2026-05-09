@@ -2,7 +2,7 @@
 
 An intelligent, automated **AI-driven patient triage and alert system** built with **n8n**. It analyzes patient symptoms, determines severity using rule-based logic + Google Gemini AI, and triggers appropriate real-time actions (Emergency Alerts, SMS, Emails, Logging & Follow-ups).
 
-![Workflow Screenshot](Screenshot%202026-05-09%20221953.png)
+![Workflow Screenshot](workflow.png)
 
 ## ✨ Features
 
